@@ -1,0 +1,75 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'auth/session.dart';
+import 'core/ui.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  const emulator = bool.fromEnvironment('EMULATORS');
+  const project = String.fromEnvironment(
+    'PROJECT_ID',
+    defaultValue: emulator ? 'demo-padelhub' : '',
+  );
+  String? problem;
+  try {
+    if (project.isEmpty) {
+      throw StateError(
+        'Supply your Firebase configuration or start the local Firebase emulators. See README.md.',
+      );
+    }
+    await Firebase.initializeApp(
+      options: const FirebaseOptions(
+        apiKey: String.fromEnvironment(
+          'API_KEY',
+          defaultValue: emulator ? 'demo-api-key' : '',
+        ),
+        appId: String.fromEnvironment(
+          'APP_ID',
+          defaultValue: emulator ? '1:123456789:android:0123456789abcdef' : '',
+        ),
+        messagingSenderId: String.fromEnvironment(
+          'SENDER_ID',
+          defaultValue: emulator ? '123456789' : '',
+        ),
+        projectId: project,
+      ),
+    );
+    if (emulator) {
+      const host = String.fromEnvironment(
+        'EMULATOR_HOST',
+        defaultValue: '10.0.2.2',
+      );
+      await FirebaseAuth.instance.useAuthEmulator(host, 9099);
+      FirebaseFirestore.instance.useFirestoreEmulator(host, 8080);
+      FirebaseFunctions.instance.useFunctionsEmulator(host, 5001);
+    }
+    final prefs = await SharedPreferences.getInstance();
+    if (!(prefs.getBool('remember') ?? false)) {
+      await FirebaseAuth.instance.signOut();
+    }
+  } catch (e) {
+    problem = e.toString();
+  }
+  runApp(
+    MaterialApp(
+      title: 'PadelHub',
+      debugShowCheckedModeBanner: false,
+      theme: clubTheme(),
+      home: problem == null
+          ? const Session()
+          : Scaffold(
+              body: SafeArea(
+                child: MessagePanel(
+                  'PadelHub setup\n\n$problem',
+                  icon: Icons.settings,
+                ),
+              ),
+            ),
+    ),
+  );
+}

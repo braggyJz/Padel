@@ -24,7 +24,7 @@ service cloud.firestore {
           && d.category is string && exists(/databases/$(database)/documents/categories/$(d.category))
           && d.price is int && d.price > 0 && d.price <= 10000000
           && d.available is int && d.available >= 0 && d.available <= 100000
-          && d.out is int && d.out >= 0
+          && d.out is int && d.out >= 0 && d.out + d.available <= 100000
           && d.image in ['racket','balls','shoes','bag','generic'];
       }
       allow read: if signedIn();
