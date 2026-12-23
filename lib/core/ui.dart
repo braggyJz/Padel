@@ -154,14 +154,35 @@ class LoadingCards extends StatelessWidget {
   );
 }
 
+const gearImages = <String, String>{
+  'racket': 'assets/gear/racket.jpg',
+  'racket_power': 'assets/gear/racket_power.jpg',
+  'racket_hybrid': 'assets/gear/racket_hybrid.jpg',
+  'racket_junior': 'assets/gear/racket_junior.jpg',
+  'balls': 'assets/gear/balls.jpg',
+  'balls_can': 'assets/gear/balls_can.jpg',
+  'balls_bucket': 'assets/gear/balls_bucket.jpg',
+  'shoes': 'assets/gear/shoes.jpg',
+  'shoes_clay': 'assets/gear/shoes_clay.jpg',
+  'shoes_aero': 'assets/gear/shoes_aero.jpg',
+  'bag': 'assets/gear/bag.jpg',
+  'bag_thermal': 'assets/gear/bag_thermal.jpg',
+  'bag_backpack': 'assets/gear/bag_backpack.jpg',
+  'overgrip': 'assets/gear/overgrip.jpg',
+  'wristband': 'assets/gear/wristband.jpg',
+};
+
 class GearImage extends StatelessWidget {
   final String image;
   const GearImage(this.image, {super.key});
   @override
-  Widget build(BuildContext context) => image == 'generic'
-      ? const ColoredBox(
-          color: Color(0xffdfe6d6),
-          child: Center(child: Icon(Icons.sports_tennis, size: 40)),
-        )
-      : Image.asset('assets/gear/$image.jpg', fit: BoxFit.cover);
+  Widget build(BuildContext context) {
+    final path = gearImages[image];
+    return path == null
+        ? const ColoredBox(
+            color: Color(0xffdfe6d6),
+            child: Center(child: Icon(Icons.sports_tennis, size: 40)),
+          )
+        : Image.asset(path, fit: BoxFit.cover);
+  }
 }

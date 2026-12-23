@@ -221,6 +221,10 @@ class _ProfileGateState extends State<ProfileGate> {
   late final role = widget.user.getIdTokenResult();
   late final profile = db.collection('profiles').doc(widget.user.uid);
   late final profileChanges = profile.snapshots();
+  late final ownerDoc = db
+      .collection('owners')
+      .doc(widget.user.uid)
+      .snapshots();
   bool saving = false;
   Future<void> birthday() async {
     final today = DateTime.now();
@@ -246,43 +250,46 @@ class _ProfileGateState extends State<ProfileGate> {
     future: role,
     builder: (c, r) => StreamBuilder(
       stream: profileChanges,
-      builder: (c, p) {
-        final error = r.error ?? p.error;
-        if (error != null) {
-          return Scaffold(
-            appBar: AppBar(actions: [signOutButton()]),
-            body: MessagePanel(error.toString()),
-          );
-        }
-        if (!r.hasData || !p.hasData) {
-          return const Scaffold(body: LoadingCards());
-        }
-        if (!p.requireData.exists) {
-          return Scaffold(
-            appBar: AppBar(
-              title: const Text('Player profile'),
-              actions: [signOutButton()],
-            ),
-            body: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Heading('Finish registration', 'Your birthdate'),
-                  FilledButton.icon(
-                    onPressed: saving ? null : birthday,
-                    icon: const Icon(Icons.calendar_month),
-                    label: const Text('Choose birthdate'),
-                  ),
-                ],
+      builder: (c, p) => StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+        stream: ownerDoc,
+        builder: (c, o) {
+          final error = r.error ?? p.error ?? o.error;
+          if (error != null) {
+            return Scaffold(
+              appBar: AppBar(actions: [signOutButton()]),
+              body: MessagePanel(error.toString()),
+            );
+          }
+          if (!r.hasData || !p.hasData || !o.hasData) {
+            return const Scaffold(body: LoadingCards());
+          }
+          if (!p.requireData.exists) {
+            return Scaffold(
+              appBar: AppBar(
+                title: const Text('Player profile'),
+                actions: [signOutButton()],
               ),
-            ),
+              body: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Heading('Finish registration', 'Your birthdate'),
+                    FilledButton.icon(
+                      onPressed: saving ? null : birthday,
+                      icon: const Icon(Icons.calendar_month),
+                      label: const Text('Choose birthdate'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+          return ClubHome(
+            owner: r.requireData.claims?['owner'] == true || o.requireData.exists,
+            uid: widget.user.uid,
           );
-        }
-        return ClubHome(
-          owner: r.requireData.claims?['owner'] == true,
-          uid: widget.user.uid,
-        );
-      },
+        },
+      ),
     ),
   );
 }
