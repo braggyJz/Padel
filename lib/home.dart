@@ -52,6 +52,21 @@ class _ClubHomeState extends State<ClubHome> {
             CartPage(cart),
             Ledger(uid: widget.uid, owner: false),
           ];
+    Widget navIcon(int i) {
+      if (owner || i != 1) return Icon(icons[i]);
+      return ListenableBuilder(
+        listenable: cart,
+        builder: (_, _) {
+          final count = cart.quantities.values.fold(0, (a, b) => a + b);
+          return Badge.count(
+            count: count,
+            isLabelVisible: count > 0,
+            child: Icon(icons[i]),
+          );
+        },
+      );
+    }
+
     // Keep cart submission mounted while switching destinations.
     final body = IndexedStack(index: page, children: pages);
     return ValueListenableBuilder<bool>(
@@ -88,7 +103,7 @@ class _ClubHomeState extends State<ClubHome> {
                   destinations: [
                     for (int i = 0; i < 3; i++)
                       NavigationRailDestination(
-                        icon: Icon(icons[i]),
+                        icon: navIcon(i),
                         label: Text(labels[i]),
                       ),
                   ],
@@ -111,10 +126,7 @@ class _ClubHomeState extends State<ClubHome> {
                 onDestinationSelected: (i) => setState(() => page = i),
                 destinations: [
                   for (int i = 0; i < 3; i++)
-                    NavigationDestination(
-                      icon: Icon(icons[i]),
-                      label: labels[i],
-                    ),
+                    NavigationDestination(icon: navIcon(i), label: labels[i]),
                 ],
               ),
       ),

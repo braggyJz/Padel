@@ -88,7 +88,7 @@ class _CatalogState extends State<Catalog> {
           .where(
             (d) =>
                 (category == null || category == d['category']) &&
-                (d.id.toLowerCase() == term ||
+                (d.id.toLowerCase().contains(term) ||
                     d['name'].toString().toLowerCase().contains(term)),
           )
           .toList();
@@ -146,14 +146,26 @@ class _CatalogState extends State<Catalog> {
                           decoration: InputDecoration(
                             hintText: 'Search equipment',
                             prefixIcon: const Icon(Icons.search),
-                            suffixIcon: IconButton(
-                              tooltip: listening
-                                  ? 'Stop listening'
-                                  : 'Voice search',
-                              onPressed: voice,
-                              icon: Icon(
-                                listening ? Icons.mic : Icons.mic_none,
-                              ),
+                            suffixIcon: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (search.text.isNotEmpty)
+                                  IconButton(
+                                    tooltip: 'Clear search',
+                                    onPressed: () =>
+                                        setState(() => search.clear()),
+                                    icon: const Icon(Icons.close),
+                                  ),
+                                IconButton(
+                                  tooltip: listening
+                                      ? 'Stop listening'
+                                      : 'Voice search',
+                                  onPressed: voice,
+                                  icon: Icon(
+                                    listening ? Icons.mic : Icons.mic_none,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),

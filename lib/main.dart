@@ -22,31 +22,36 @@ Future<void> main() async {
         'Supply your Firebase configuration or start the local Firebase emulators. See README.md.',
       );
     }
-    await Firebase.initializeApp(
-      options: const FirebaseOptions(
-        apiKey: String.fromEnvironment(
-          'API_KEY',
-          defaultValue: emulator ? 'demo-api-key' : '',
-        ),
-        appId: String.fromEnvironment(
-          'APP_ID',
-          defaultValue: emulator ? '1:123456789:android:0123456789abcdef' : '',
-        ),
-        messagingSenderId: String.fromEnvironment(
-          'SENDER_ID',
-          defaultValue: emulator ? '123456789' : '',
-        ),
-        projectId: project,
-      ),
-    );
     if (emulator) {
+      await Firebase.initializeApp(name: '[DEFAULT]', demoProjectId: project);
       const host = String.fromEnvironment(
         'EMULATOR_HOST',
         defaultValue: '10.0.2.2',
       );
-      await FirebaseAuth.instance.useAuthEmulator(host, 9099);
-      FirebaseFirestore.instance.useFirestoreEmulator(host, 8080);
-      FirebaseFunctions.instance.useFunctionsEmulator(host, 5001);
+      await FirebaseAuth.instance.useAuthEmulator(
+        host,
+        9099,
+        automaticHostMapping: false,
+      );
+      FirebaseFirestore.instance.useFirestoreEmulator(
+        host,
+        8080,
+        automaticHostMapping: false,
+      );
+      FirebaseFunctions.instance.useFunctionsEmulator(
+        host,
+        5001,
+        automaticHostMapping: false,
+      );
+    } else {
+      await Firebase.initializeApp(
+        options: const FirebaseOptions(
+          apiKey: String.fromEnvironment('API_KEY'),
+          appId: String.fromEnvironment('APP_ID'),
+          messagingSenderId: String.fromEnvironment('SENDER_ID'),
+          projectId: project,
+        ),
+      );
     }
     final prefs = await SharedPreferences.getInstance();
     if (!(prefs.getBool('remember') ?? false)) {
