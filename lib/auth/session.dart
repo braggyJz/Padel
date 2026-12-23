@@ -220,6 +220,7 @@ class ProfileGate extends StatefulWidget {
 class _ProfileGateState extends State<ProfileGate> {
   late final role = widget.user.getIdTokenResult();
   late final profile = db.collection('profiles').doc(widget.user.uid);
+  late final profileChanges = profile.snapshots();
   bool saving = false;
   Future<void> birthday() async {
     final today = DateTime.now();
@@ -244,7 +245,7 @@ class _ProfileGateState extends State<ProfileGate> {
   Widget build(BuildContext context) => FutureBuilder(
     future: role,
     builder: (c, r) => StreamBuilder(
-      stream: profile.snapshots(),
+      stream: profileChanges,
       builder: (c, p) {
         final error = r.error ?? p.error;
         if (error != null) {

@@ -93,13 +93,28 @@ class MessagePanel extends StatelessWidget {
   );
 }
 
-class Records extends StatelessWidget {
+class Records extends StatefulWidget {
   final Query<Map<String, dynamic>> query;
   final Widget Function(List<Doc>) builder;
   const Records(this.query, this.builder, {super.key});
   @override
+  State<Records> createState() => _RecordsState();
+}
+
+class _RecordsState extends State<Records> {
+  late var stream = widget.query.snapshots();
+  @override
+  void didUpdateWidget(Records oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.query != widget.query) {
+      stream = widget.query.snapshots();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) => StreamBuilder(
-    stream: query.snapshots(),
+    key: ValueKey(widget.query),
+    stream: stream,
     builder: (c, s) {
       if (s.hasError) {
         return MessagePanel(
@@ -108,7 +123,7 @@ class Records extends StatelessWidget {
         );
       }
       if (!s.hasData) return const LoadingCards();
-      return builder(s.requireData.docs);
+      return widget.builder(s.requireData.docs);
     },
   );
 }

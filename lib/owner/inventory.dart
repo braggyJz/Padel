@@ -285,7 +285,8 @@ class _EquipmentFormState extends State<EquipmentForm> {
             onChanged: (v) => qty = v,
             validator: (v) {
               final n = int.tryParse(v ?? '');
-              return n != null && n >= 0 && n <= 100000
+              final limit = 100000 - (source['out'] as int? ?? 0);
+              return n != null && n >= 0 && n <= limit
                   ? null
                   : 'Enter 0–100,000 units';
             },

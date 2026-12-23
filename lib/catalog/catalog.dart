@@ -30,6 +30,7 @@ class _CatalogState extends State<Catalog> {
         return;
       }
       final ready = await speech.initialize(
+        options: [SpeechToText.androidNoBluetooth],
         onStatus: (s) {
           if (mounted) setState(() => listening = s == 'listening');
         },
