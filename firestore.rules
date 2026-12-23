@@ -2,7 +2,16 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function owner() { return signedIn() && request.auth.token.owner == true; }
+    function owner() {
+      return signedIn() && (
+        request.auth.token.owner == true ||
+        exists(/databases/$(database)/documents/owners/$(request.auth.uid))
+      );
+    }
+    match /owners/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
     match /profiles/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
       allow create, update: if signedIn() && request.auth.uid == uid
@@ -25,16 +34,66 @@ service cloud.firestore {
           && d.price is int && d.price > 0 && d.price <= 10000000
           && d.available is int && d.available >= 0 && d.available <= 100000
           && d.out is int && d.out >= 0 && d.out + d.available <= 100000
-          && d.image in ['racket','balls','shoes','bag','generic'];
+          && d.image is string && d.image.matches('[a-z0-9_-]{1,32}');
+      }
+      function stockOnly() {
+        let d = request.resource.data;
+        let r = resource.data;
+        return d.name == r.name
+          && d.category == r.category
+          && d.price == r.price
+          && d.image == r.image
+          && (d.available + d.out) == (r.available + r.out);
       }
       allow read: if signedIn();
       allow create: if owner() && valid() && request.resource.data.out == 0;
-      allow update: if owner() && valid() && request.resource.data.out == resource.data.out;
+      allow update: if valid() && (
+        (owner() && request.resource.data.out == resource.data.out) ||
+        (owner() && stockOnly() && request.resource.data.out < resource.data.out) ||
+        (signedIn() && stockOnly() && request.resource.data.out > resource.data.out)
+      );
       allow delete: if owner() && resource.data.out == 0;
     }
     match /rentals/{id} {
-      allow read: if owner() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow get: if owner() || (signedIn() && (
+        resource == null
+          ? id.matches('^' + request.auth.uid + '_[a-f0-9]{32}$')
+          : resource.data.uid == request.auth.uid
+      ));
+      allow list: if owner() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if signedIn()
+        && id.matches('^' + request.auth.uid + '_[a-f0-9]{32}$')
+        && request.resource.data.keys().hasOnly(['uid','email','items','days','total','status','created'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email is string
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 30
+        && request.resource.data.days is int && request.resource.data.days >= 1 && request.resource.data.days <= 30
+        && request.resource.data.total is int && request.resource.data.total > 0
+        && request.resource.data.status == 'Reserved'
+        && request.resource.data.created == request.time;
+      allow update: if owner()
+        && request.resource.data.keys().hasOnly(['uid','email','items','days','total','status','created','updated'])
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.items == resource.data.items
+        && request.resource.data.days == resource.data.days
+        && request.resource.data.total == resource.data.total
+        && request.resource.data.created == resource.data.created
+        && request.resource.data.updated == request.time
+        && ((resource.data.status == 'Reserved' && request.resource.data.status == 'Collected')
+            || (resource.data.status == 'Collected' && request.resource.data.status == 'Returned'));
     }
-    match /events/{id} { allow read: if owner(); }
+    match /events/{id} {
+      allow read: if owner();
+      allow create: if owner()
+        && request.resource.data.keys().hasOnly(['rental','email','type','total','units','at'])
+        && request.resource.data.rental is string
+        && request.resource.data.email is string
+        && request.resource.data.type in ['Collected','Returned']
+        && request.resource.data.total is int && request.resource.data.total > 0
+        && request.resource.data.units is int && request.resource.data.units > 0
+        && request.resource.data.at == request.time;
+    }
   }
 }

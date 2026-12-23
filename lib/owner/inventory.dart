@@ -2,6 +2,39 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/ui.dart';
 
+const _demoCategories = [
+  ('rackets', 'Rackets'),
+  ('balls', 'Balls'),
+  ('shoes', 'Shoes'),
+  ('bags', 'Bags'),
+  ('accessories', 'Accessories'),
+];
+
+const _demoProducts = [
+  ('PH1001', 'Carbon Control', 'rackets', 12000, 8, 'racket'),
+  ('PH1005', 'Pro Diamond Power', 'rackets', 15000, 6, 'racket_power'),
+  ('PH1006', 'Apex Hybrid 3K', 'rackets', 13500, 5, 'racket_hybrid'),
+  ('PH1007', 'Club Light Junior', 'rackets', 8000, 10, 'racket_junior'),
+  ('PH1017', 'Vortex Carbon 12K', 'rackets', 16000, 4, 'racket_power'),
+  ('PH1018', 'Spin Master Soft', 'rackets', 11000, 7, 'racket_hybrid'),
+  ('PH1002', 'Match Ball Trio', 'balls', 2500, 20, 'balls'),
+  ('PH1008', 'Pro Tour Pressurized Can', 'balls', 3500, 18, 'balls_can'),
+  ('PH1009', 'Training Bucket (24 Balls)', 'balls', 9000, 4, 'balls_bucket'),
+  ('PH1019', 'Speed Court Can (3x)', 'balls', 3000, 15, 'balls_can'),
+  ('PH1003', 'Court Sprint · EU 42', 'shoes', 8500, 4, 'shoes'),
+  ('PH1010', 'Clay Grip Pro · EU 40', 'shoes', 8500, 5, 'shoes_clay'),
+  ('PH1011', 'Clay Grip Pro · EU 44', 'shoes', 8500, 4, 'shoes_clay'),
+  ('PH1012', 'Aero Cushion · EU 39', 'shoes', 9500, 3, 'shoes_aero'),
+  ('PH1020', 'Court Sprint · EU 43', 'shoes', 8500, 4, 'shoes'),
+  ('PH1004', 'Tour Carryall', 'bags', 4500, 6, 'bag'),
+  ('PH1013', 'Thermal Pro Paletero', 'bags', 6500, 5, 'bag_thermal'),
+  ('PH1014', 'Court Sling Backpack', 'bags', 4000, 7, 'bag_backpack'),
+  ('PH1021', 'Team Duffel XL', 'bags', 7000, 3, 'bag_thermal'),
+  ('PH1015', 'Pro Overgrip Pack (3x)', 'accessories', 2000, 25, 'overgrip'),
+  ('PH1016', 'Wristband & Frame Protector', 'accessories', 3000, 15, 'wristband'),
+  ('PH1022', 'Shockout Anti-Vibration Kit', 'accessories', 3500, 12, 'overgrip'),
+];
+
 class Inventory extends StatelessWidget {
   const Inventory({super.key});
   Future<void> category(BuildContext c) async {
@@ -48,6 +81,43 @@ class Inventory extends StatelessWidget {
     }
   }
 
+  Future<void> seedDemo(BuildContext c) async {
+    try {
+      await Future.wait([
+        for (final (id, name) in _demoCategories)
+          () async {
+            final catRef = db.collection('categories').doc(id);
+            if (!(await catRef.get()).exists) {
+              await catRef.set({'name': name});
+            }
+          }(),
+      ]);
+      await Future.wait([
+        for (final (id, name, category, price, available, image)
+            in _demoProducts)
+          () async {
+            final eqRef = db.collection('equipment').doc(id);
+            final snap = await eqRef.get();
+            if (!snap.exists) {
+              await eqRef.set({
+                'name': name,
+                'category': category,
+                'price': price,
+                'available': available,
+                'out': 0,
+                'image': image,
+              });
+            } else if (snap.data()?['image'] != image) {
+              await eqRef.update({'image': image});
+            }
+          }(),
+      ]);
+      if (c.mounted) notice(c, 'Catalog and photos updated.');
+    } catch (e) {
+      if (c.mounted) notice(c, 'Could not load demo catalog. $e');
+    }
+  }
+
   Future<void> remove(BuildContext c, Doc doc) async {
     final yes = await showDialog<bool>(
       context: c,
@@ -87,6 +157,10 @@ class Inventory extends StatelessWidget {
           builder: (_) => EquipmentForm(cats: cats, item: doc),
         ),
       );
+      final byId = {for (final d in docs) d.id: d};
+      final needsSync = _demoProducts.any(
+        (p) => byId[p.$1] == null || byId[p.$1]!['image'] != p.$6,
+      );
       return ListView(
         padding: const EdgeInsets.all(18),
         children: [
@@ -104,6 +178,16 @@ class Inventory extends StatelessWidget {
                 onPressed: () => category(context),
                 child: const Text('Create category'),
               ),
+              if (needsSync)
+                OutlinedButton.icon(
+                  onPressed: () => seedDemo(context),
+                  icon: const Icon(Icons.cloud_download_outlined),
+                  label: Text(
+                    docs.isEmpty
+                        ? 'Load demo catalog'
+                        : 'Update catalog & photos',
+                  ),
+                ),
             ],
           ),
           if (docs.isEmpty)
@@ -171,7 +255,11 @@ class _EquipmentFormState extends State<EquipmentForm> {
       price = ((source['price'] ?? 0) / 100).toStringAsFixed(2),
       qty = (source['available'] ?? 0).toString(),
       cat = source['category'] ?? widget.cats.first.id,
-      image = source['image'] ?? 'racket';
+      image =
+          (source['image'] == 'generic' ||
+              gearImages.containsKey(source['image']))
+          ? source['image'] as String
+          : 'racket';
   bool busy = false;
   String? error;
   Future<void> save() async {
@@ -256,7 +344,7 @@ class _EquipmentFormState extends State<EquipmentForm> {
             initialValue: image,
             decoration: const InputDecoration(labelText: 'Equipment image'),
             items: [
-              for (final s in ['racket', 'balls', 'shoes', 'bag', 'generic'])
+              for (final s in [...gearImages.keys, 'generic'])
                 DropdownMenuItem(value: s, child: Text(s)),
             ],
             onChanged: (v) => setState(() => image = v!),

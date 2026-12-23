@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 
 import '../core/ui.dart';
 
@@ -15,7 +14,11 @@ class Ledger extends StatelessWidget {
       rows,
     ) {
       final sorted = rows.toList()
-        ..sort((a, b) => (b['created'] as Timestamp).compareTo(a['created']));
+        ..sort(
+          (a, b) => ((b['created'] as Timestamp?) ?? Timestamp.now()).compareTo(
+            (a['created'] as Timestamp?) ?? Timestamp.now(),
+          ),
+        );
       return ListView.builder(
         padding: const EdgeInsets.all(18),
         itemCount: sorted.isEmpty ? 2 : sorted.length + 1,
@@ -55,16 +58,70 @@ class _RentalCardState extends State<RentalCard> {
   Future<void> advance(String status) async {
     setState(() => busy = true);
     try {
-      await FirebaseFunctions.instance.httpsCallable('processRental').call({
-        'id': widget.doc.id,
-        'status': status,
+      final ref = db.collection('rentals').doc(widget.doc.id);
+      await db.runTransaction((tx) async {
+        final snap = await tx.get(ref);
+        final rental = snap.data();
+        if (rental == null) {
+          throw StateError('Rental missing.');
+        }
+        if (rental['status'] == status) return;
+        final returning = status == 'Returned';
+        final expected = returning ? 'Collected' : 'Reserved';
+        if (rental['status'] != expected) {
+          throw StateError('Rental status changed.');
+        }
+        final rawItems = List<Map<String, dynamic>>.from(
+          (rental['items'] as List).map(
+            (item) => Map<String, dynamic>.from(item as Map),
+          ),
+        );
+        final refs = <DocumentReference<Map<String, dynamic>>>[];
+        final stockUpdates = <Map<String, int>>[];
+        if (returning) {
+          for (final item in rawItems) {
+            final eqRef = db.collection('equipment').doc(item['id'] as String);
+            final eqSnap = await tx.get(eqRef);
+            final eqData = eqSnap.data();
+            final qty = item['quantity'] as int;
+            if (eqData == null || (eqData['out'] as int) < qty) {
+              throw StateError('Stock record is inconsistent.');
+            }
+            refs.add(eqRef);
+            stockUpdates.add({
+              'available': (eqData['available'] as int) + qty,
+              'out': (eqData['out'] as int) - qty,
+            });
+          }
+        }
+        for (var i = 0; i < refs.length; i++) {
+          tx.update(refs[i], stockUpdates[i]);
+        }
+        final units = rawItems.fold<int>(
+          0,
+          (sum, item) => sum + (item['quantity'] as int),
+        );
+        tx.update(ref, {
+          'status': status,
+          'updated': FieldValue.serverTimestamp(),
+        });
+        tx.set(db.collection('events').doc('${ref.id}_$status'), {
+          'rental': ref.id,
+          'email': rental['email'] ?? '',
+          'type': status,
+          'total': rental['total'],
+          'units': units,
+          'at': FieldValue.serverTimestamp(),
+        });
       });
     } catch (e) {
       if (mounted) {
-        notice(
-          context,
-          e is FirebaseFunctionsException ? e.message ?? e.code : e.toString(),
-        );
+        final message = e is FirebaseException
+            ? e.message ?? e.code
+            : e is StateError
+            ? e.message
+            : e.toString();
+        notice(context, message);
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -74,7 +131,7 @@ class _RentalCardState extends State<RentalCard> {
   @override
   Widget build(BuildContext context) {
     final d = widget.doc, status = d['status'];
-    final date = (d['created'] as Timestamp).toDate();
+    final date = ((d['created'] as Timestamp?) ?? Timestamp.now()).toDate();
     return Card(
       color: Colors.white,
       child: Padding(
@@ -207,7 +264,7 @@ class _ReportsState extends State<Reports> {
                       ),
                       title: Text('${d['type']} · ${d['units']} unit(s)'),
                       subtitle: Text(
-                        '${d['email']}\n${local.formatTimeOfDay(TimeOfDay.fromDateTime((d['at'] as Timestamp).toDate()))} · ${money(d['total'])}',
+                        '${d['email']}\n${local.formatTimeOfDay(TimeOfDay.fromDateTime(((d['at'] as Timestamp?) ?? Timestamp.now()).toDate()))} · ${money(d['total'])}',
                       ),
                     ),
                 ],

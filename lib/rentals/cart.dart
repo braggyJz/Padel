@@ -1,7 +1,8 @@
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../core/ui.dart';
 
@@ -68,26 +69,86 @@ class _CartPageState extends State<CartPage> {
     setState(() => sending = true);
     final cart = widget.cart;
     cart.pending.value = true;
-    final payload = {
-      'key': cart.key,
-      'days': cart.days,
-      'items': [
-        for (final e in cart.quantities.entries)
-          {'id': e.key, 'price': docs[e.key]!['price'], 'quantity': e.value},
-      ],
-    };
+    final entries = cart.quantities.entries.toList();
+    final days = cart.days;
+    final key = cart.key;
     try {
-      await FirebaseFunctions.instance.httpsCallable('reserve').call(payload);
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        throw StateError('Sign in to reserve equipment.');
+      }
+      if (days < 1 || days > 30) {
+        throw StateError('Choose 1–30 rental days.');
+      }
+      if (entries.isEmpty || entries.length > 30) {
+        throw StateError('Choose 1–30 different products.');
+      }
+      final expectedPrices = {
+        for (final e in entries) e.key: docs[e.key]!['price'] as int,
+      };
+      final rentalRef = db.collection('rentals').doc('${user.uid}_$key');
+      await db.runTransaction((tx) async {
+        final existing = await tx.get(rentalRef);
+        if (existing.exists) return;
+        final refs = <DocumentReference<Map<String, dynamic>>>[];
+        final snaps = <DocumentSnapshot<Map<String, dynamic>>>[];
+        for (final e in entries) {
+          final ref = db.collection('equipment').doc(e.key);
+          refs.add(ref);
+          snaps.add(await tx.get(ref));
+        }
+        final items = <Map<String, dynamic>>[];
+        final stockUpdates = <Map<String, int>>[];
+        var total = 0;
+        for (var i = 0; i < entries.length; i++) {
+          final e = entries[i];
+          final data = snaps[i].data();
+          if (data == null || (data['available'] as int) < e.value) {
+            throw StateError('Insufficient stock for ${e.key}');
+          }
+          final price = data['price'] as int;
+          if (price != expectedPrices[e.key]) {
+            throw StateError('Price changed. Review your cart.');
+          }
+          final available = data['available'] as int;
+          final out = data['out'] as int;
+          items.add({
+            'id': e.key,
+            'name': data['name'],
+            'price': price,
+            'quantity': e.value,
+          });
+          stockUpdates.add({
+            'available': available - e.value,
+            'out': out + e.value,
+          });
+          total += price * e.value * days;
+        }
+        for (var i = 0; i < refs.length; i++) {
+          tx.update(refs[i], stockUpdates[i]);
+        }
+        tx.set(rentalRef, {
+          'uid': user.uid,
+          'email': user.email ?? '',
+          'items': items,
+          'days': days,
+          'total': total,
+          'status': 'Reserved',
+          'created': FieldValue.serverTimestamp(),
+        });
+      });
       if (mounted) {
         cart.clear();
         notice(context, 'Equipment reserved. See your rentals for pickup.');
       }
     } catch (e) {
       if (mounted) {
-        notice(
-          context,
-          e is FirebaseFunctionsException ? e.message ?? e.code : e.toString(),
-        );
+        final message = e is FirebaseException
+            ? e.message ?? e.code
+            : e is StateError
+            ? e.message
+            : e.toString();
+        notice(context, message);
       }
     } finally {
       if (mounted) {
